@@ -232,12 +232,15 @@ def generate_procurement_plan(
         lead_time = int(rec["effective_lead_time_days"])
         reorder_pt = int(rec["reorder_point_units"])
 
-        if effective_stock > reorder_pt:
+        # Trigger procurement when actual on-hand + open PO stock is at or below reorder point
+        if (usable + open_po) > reorder_pt:
             continue
 
-        # Target stock covers TARGET_STOCK_DAYS + lead_time demand
+        # Target stock covers TARGET_STOCK_DAYS + lead_time demand; offset by inbound transfers & open POs
         target_level = int(math.ceil(adc * (TARGET_STOCK_DAYS + lead_time)))
-        order_qty = max(1, target_level - effective_stock)
+        order_qty = target_level - effective_stock
+        if order_qty <= 0:
+            continue
         unit_cost = float(rec["unit_cost_usd"])
         total_cost = round(order_qty * unit_cost, 2)
 
