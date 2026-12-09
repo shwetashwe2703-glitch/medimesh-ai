@@ -81,6 +81,11 @@ def render(hospitals_df, medicines_df, batches_df, consumption_df, distance_matr
     fig.update_layout(barmode="group", title="Baseline vs. Simulated Network Impact")
     apply_command_theme(fig, height=340)
     st.plotly_chart(fig, width="stretch")
+    st.caption(
+        f"Chart Summary: Baseline vs. Simulated stress ({demand_spike:+d}% demand, +{lead_delay}d delay): "
+        f"Critical items change from {base['critical_count']} to {sim['critical_count']}; "
+        f"lead-time breaches change from {base['stockout_before_lt_count']} to {sim['stockout_before_lt_count']}."
+    )
 
     st.subheader("Most Impacted Positions Under Simulated Scenario")
     sim_intel = res["simulated_intel"]

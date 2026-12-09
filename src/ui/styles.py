@@ -33,6 +33,32 @@ def inject_custom_css(sidebar_collapsed: bool = False) -> None:
                         linear-gradient(180deg, #07111F 0%, #0A1728 100%);
         }}
 
+        /* Screen-reader only helper */
+        .sr-only {{
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }}
+
+        /* Keyboard Focus Visibility (WCAG 2.2 AA) */
+        button:focus-visible,
+        [role="button"]:focus-visible,
+        input:focus-visible,
+        select:focus-visible,
+        textarea:focus-visible,
+        a:focus-visible,
+        [tabindex]:focus-visible {{
+            outline: 2px solid #00E5C3 !important;
+            outline-offset: 2px !important;
+            box-shadow: 0 0 0 4px rgba(0, 229, 195, 0.28) !important;
+        }}
+
         /* Hide default Streamlit chrome */
         #MainMenu {{visibility: hidden;}}
         footer {{visibility: hidden;}}
@@ -127,8 +153,8 @@ def inject_custom_css(sidebar_collapsed: bool = False) -> None:
         }}
 
         .cmd-subtitle {{
-            font-size: 0.88rem;
-            color: #94A3B8;
+            font-size: 0.9rem;
+            color: #CBD5E1;
             margin-top: 0.25rem;
         }}
 
@@ -186,10 +212,10 @@ def inject_custom_css(sidebar_collapsed: bool = False) -> None:
         .kpi-accent-green {{ border-top: 3px solid #10B981; }}
 
         .kpi-label {{
-            font-size: 0.74rem;
+            font-size: 0.78rem;
             text-transform: uppercase;
-            letter-spacing: 0.08em;
-            color: #94A3B8;
+            letter-spacing: 0.07em;
+            color: #CBD5E1;
             font-weight: 600;
             margin-bottom: 0.42rem;
         }}
@@ -203,9 +229,9 @@ def inject_custom_css(sidebar_collapsed: bool = False) -> None:
         }}
 
         .kpi-delta {{
-            font-size: 0.78rem;
+            font-size: 0.8rem;
             margin-top: 0.48rem;
-            color: #94A3B8;
+            color: #CBD5E1;
             display: flex;
             align-items: center;
             gap: 6px;
@@ -269,10 +295,11 @@ def inject_custom_css(sidebar_collapsed: bool = False) -> None:
         .badge-surplus {{ background: rgba(56, 189, 248, 0.18); color: #7DD3FC; border: 1px solid rgba(56, 189, 248, 0.48); }}
         .badge-healthy {{ background: rgba(0, 229, 195, 0.16); color: #5EEAD4; border: 1px solid rgba(0, 229, 195, 0.45); }}
 
-        /* Main Workspace Buttons */
+        /* Main Workspace Buttons (adequate target size) */
         .stButton > button {{
             border-radius: 10px;
             font-weight: 600;
+            min-height: 40px;
             border: 1px solid rgba(0, 229, 195, 0.35);
             transition: all 0.2s ease;
         }}
@@ -349,10 +376,10 @@ def inject_custom_css(sidebar_collapsed: bool = False) -> None:
         }}
 
         .drawer-kv-label {{
-            font-size: 0.7rem;
+            font-size: 0.76rem;
             text-transform: uppercase;
-            letter-spacing: 0.06em;
-            color: #94A3B8;
+            letter-spacing: 0.05em;
+            color: #CBD5E1;
         }}
 
         .drawer-kv-val {{
@@ -361,6 +388,34 @@ def inject_custom_css(sidebar_collapsed: bool = False) -> None:
             font-weight: 700;
             color: #F1F5F9;
             margin-top: 2px;
+        }}
+
+        /* Responsive Layout (Mobile & Tablet) */
+        @media (max-width: 768px) {{
+            .cmd-header {{
+                padding: 1rem 1.1rem;
+            }}
+            .cmd-title {{
+                font-size: 1.28rem !important;
+            }}
+            .kpi-value {{
+                font-size: 1.55rem;
+            }}
+        }}
+
+        @media (max-width: 640px) {{
+            .drawer-kv-grid {{
+                grid-template-columns: 1fr;
+            }}
+        }}
+
+        /* Reduced Motion Preference (WCAG 2.2 AA) */
+        @media (prefers-reduced-motion: reduce) {{
+            *, *::before, *::after {{
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }}
         }}
         </style>
         """,

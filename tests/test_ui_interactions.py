@@ -86,7 +86,25 @@ def test_drawers_open_and_close_across_modules() -> None:
     at.button(key="drawer_close_btn").click().run()
     assert at.session_state["drawer"] is None
 
-    # 5. AI Decision Centre -> AI Decision drawer
+    # 5. Predictive Stockout -> Stockout Risk drawer
+    at.sidebar.button(key="nav_Predictive Stockout").click().run()
+    assert not at.exception
+    at.button(key="open_stockout_drawer_btn").click().run()
+    assert at.session_state["drawer"]["kind"] == "stockout_risk"
+    at.button(key="drawer_close_btn").click().run()
+    assert at.session_state["drawer"] is None
+
+    # 6. Procurement Planner -> Procurement Rec drawer
+    at.sidebar.button(key="nav_Procurement Planner").click().run()
+    assert not at.exception
+    proc_btns = [b for b in at.button if "Inspect PO Breakdown" in (b.label or "")]
+    if proc_btns:
+        proc_btns[0].click().run()
+        assert at.session_state["drawer"]["kind"] == "procurement_rec"
+        at.button(key="drawer_close_btn").click().run()
+        assert at.session_state["drawer"] is None
+
+    # 7. AI Decision Centre -> AI Decision drawer
     at.sidebar.button(key="nav_AI Decision Centre").click().run()
     assert not at.exception
     ai_btns = [b for b in at.button if b.key and b.key.startswith("ai_exp_")]

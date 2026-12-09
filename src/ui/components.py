@@ -2,24 +2,29 @@
 
 from __future__ import annotations
 
+import html
+
 import plotly.graph_objects as go
 import streamlit as st
 
 
 def render_page_header(title: str, subtitle: str, badge_text: str = "MESH TELEMETRY LIVE") -> None:
-    """Render a futuristic command-centre page header."""
+    """Render an accessible futuristic command-centre page header with semantic H1."""
+    safe_title = html.escape(title)
+    safe_subtitle = html.escape(subtitle)
+    safe_badge = html.escape(badge_text)
     st.markdown(
         f"""
-        <div class="cmd-header">
+        <header class="cmd-header" role="banner">
             <div>
-                <div class="cmd-title">{title}</div>
-                <div class="cmd-subtitle">{subtitle}</div>
+                <h1 class="cmd-title">{safe_title}</h1>
+                <p class="cmd-subtitle" style="margin-bottom:0;">{safe_subtitle}</p>
             </div>
-            <div class="live-pill">
-                <span class="pulse-dot"></span>
-                <span>{badge_text}</span>
+            <div class="live-pill" role="status" aria-label="System status: {safe_badge}">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span>{safe_badge}</span>
             </div>
-        </div>
+        </header>
         """,
         unsafe_allow_html=True,
     )
@@ -33,7 +38,11 @@ def render_kpi_card(
     trend_icon: str = "",
     trend_tone: str = "neutral",
 ) -> None:
-    """Render a floating glassmorphic KPI card with optional trend indicator."""
+    """Render an accessible floating KPI card with optional trend indicator."""
+    safe_label = html.escape(label)
+    safe_value = html.escape(value)
+    safe_delta = html.escape(delta)
+    safe_icon = html.escape(trend_icon)
     accent_class = f"kpi-accent-{accent}"
     tone_cls = {
         "up": "kpi-trend-up",
@@ -41,15 +50,15 @@ def render_kpi_card(
         "warn": "kpi-trend-warn",
     }.get(trend_tone, "")
 
-    icon_html = f'<span class="{tone_cls}">{trend_icon}</span>' if trend_icon else ""
-    delta_html = f'<div class="kpi-delta">{icon_html}<span>{delta}</span></div>' if delta else ""
+    icon_html = f'<span class="{tone_cls}" aria-hidden="true">{safe_icon}</span>' if safe_icon else ""
+    delta_html = f'<div class="kpi-delta">{icon_html}<span>{safe_delta}</span></div>' if safe_delta else ""
     st.markdown(
         f"""
-        <div class="kpi-card {accent_class}">
-            <div class="kpi-label">{label}</div>
-            <div class="kpi-value">{value}</div>
+        <section class="kpi-card {accent_class}" aria-label="{safe_label}: {safe_value}">
+            <div class="kpi-label">{safe_label}</div>
+            <div class="kpi-value">{safe_value}</div>
             {delta_html}
-        </div>
+        </section>
         """,
         unsafe_allow_html=True,
     )
@@ -73,22 +82,78 @@ def render_decision_card(
         card_cls += " decision-card-warning"
         badge_cls = "badge-warning"
 
+    safe_title = html.escape(title)
+    safe_summary = html.escape(summary)
+    safe_math = html.escape(math_formula)
+    safe_tag = html.escape(tag)
+    safe_sev = html.escape(sev_upper)
+
     st.markdown(
         f"""
-        <div class="{card_cls}">
+        <article class="{card_cls}" aria-label="{safe_sev} {safe_tag}: {safe_title}">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-                <span style="font-weight:700; font-size:0.98rem; color:#F1F5F9;">{title}</span>
+                <span style="font-weight:700; font-size:0.98rem; color:#F1F5F9;">{safe_title}</span>
                 <span>
-                    <span class="badge {badge_cls}">{sev_upper}</span>
-                    <span class="badge badge-surplus" style="margin-left:6px;">{tag}</span>
+                    <span class="badge {badge_cls}">{safe_sev}</span>
+                    <span class="badge badge-surplus" style="margin-left:6px;">{safe_tag}</span>
                 </span>
             </div>
-            <div style="font-size:0.88rem; color:#CBD5E1; line-height:1.48;">{summary}</div>
-            <div class="math-box">∑ {math_formula}</div>
-        </div>
+            <div style="font-size:0.88rem; color:#E2E8F0; line-height:1.48;">{safe_summary}</div>
+            <div class="math-box"><span aria-hidden="true">∑ </span>{safe_math}</div>
+        </article>
         """,
         unsafe_allow_html=True,
     )
+
+
+def render_chart_summary(summary_text: str) -> None:
+    """Render a concise accessible text summary below a Plotly visualization."""
+    st.caption(summary_text)
+
+
+def handle_execute_transfer(row) -> bool:
+    """Execute a redistribution transfer with consistent loading, toast, and error feedback."""
+    from src.database import execute_redistribution_transfer
+
+    try:
+        with st.spinner("Executing atomic FEFO transfer..."):
+            txn_id = execute_redistribution_transfer(
+                from_hospital_id=row["from_hospital_id"],
+                to_hospital_id=row["to_hospital_id"],
+                medicine_id=row["medicine_id"],
+                batch_id=row["batch_id"],
+                quantity=int(row["recommended_qty"]),
+                distance_km=float(row["distance_km"]),
+                transit_hours=float(row["transit_hours"]),
+                estimated_cost_usd=float(row["estimated_cost_usd"]),
+                rationale=row["rationale"],
+            )
+        st.toast(f"Transfer {txn_id} executed!", icon="✅")
+        return True
+    except ValueError as exc:
+        st.error(str(exc))
+        return False
+
+
+def handle_issue_po(row) -> bool:
+    """Issue a purchase order with consistent loading, toast, and error feedback."""
+    from src.database import create_procurement_order
+
+    try:
+        with st.spinner("Issuing Purchase Order..."):
+            po_id = create_procurement_order(
+                hospital_id=row["hospital_id"],
+                medicine_id=row["medicine_id"],
+                quantity=int(row["recommended_order_qty"]),
+                unit_cost_usd=float(row["unit_cost_usd"]),
+                lead_time_days=int(row["lead_time_days"]),
+                urgency=row["urgency"],
+            )
+        st.toast(f"Purchase Order {po_id} issued!", icon="📦")
+        return True
+    except ValueError as exc:
+        st.error(str(exc))
+        return False
 
 
 def apply_command_theme(fig: go.Figure, height: int = 360) -> go.Figure:
@@ -110,17 +175,17 @@ def apply_command_theme(fig: go.Figure, height: int = 360) -> go.Figure:
             bgcolor="rgba(7, 17, 31, 0.75)",
             bordercolor="rgba(30, 58, 95, 0.85)",
             borderwidth=1,
-            font=dict(color="#CBD5E1", size=11),
+            font=dict(color="#E2E8F0", size=11),
         ),
         xaxis=dict(
             gridcolor="rgba(30, 58, 95, 0.45)",
             zerolinecolor="rgba(30, 58, 95, 0.65)",
-            tickfont=dict(color="#94A3B8"),
+            tickfont=dict(color="#CBD5E1"),
         ),
         yaxis=dict(
             gridcolor="rgba(30, 58, 95, 0.45)",
             zerolinecolor="rgba(30, 58, 95, 0.65)",
-            tickfont=dict(color="#94A3B8"),
+            tickfont=dict(color="#CBD5E1"),
         ),
     )
     return fig

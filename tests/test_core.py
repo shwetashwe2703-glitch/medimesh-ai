@@ -21,6 +21,7 @@ from src.database import (
     create_procurement_order,
     execute_redistribution_transfer,
     fetch_table_df,
+    get_db_revision,
     receive_procurement_order,
     record_consumption,
 )
@@ -175,3 +176,76 @@ def test_expired_batch_excluded_and_ml_evaluation_and_ai_matching(temp_db: Path)
     assert "Valley Crest" in ans_hosp
     ans_7d = answer_natural_language_query("Which medicines run out within 7 days?", intel, expiry, redist, proc)
     assert "7 Days" in ans_7d
+
+
+def test_cache_invalidation_across_all_mutations(temp_db: Path) -> None:
+    rev0 = get_db_revision(db_path=temp_db)
+
+    add_inventory_batch("HOSP-01", "MED-01", 10, (date.today() + timedelta(days=90)).isoformat(), db_path=temp_db)
+    rev1 = get_db_revision(db_path=temp_db)
+    assert rev1 != rev0
+
+    record_consumption("HOSP-01", "MED-01", 2, db_path=temp_db)
+    rev2 = get_db_revision(db_path=temp_db)
+    assert rev2 != rev1
+
+    po_id = create_procurement_order("HOSP-01", "MED-03", 50, 9.20, 4, "EMERGENCY", db_path=temp_db)
+    rev3 = get_db_revision(db_path=temp_db)
+    assert rev3 != rev2
+
+    receive_procurement_order(po_id, db_path=temp_db)
+    rev4 = get_db_revision(db_path=temp_db)
+    assert rev4 != rev3
+
+
+def test_procurement_open_po_prevents_double_order_and_cold_chain_safety(temp_db: Path) -> None:
+    hospitals = fetch_table_df("hospitals", db_path=temp_db)
+    medicines = fetch_table_df("medicines", db_path=temp_db)
+    batches = fetch_table_df("inventory_batches", db_path=temp_db)
+    consumption = fetch_table_df("consumption_history", db_path=temp_db)
+    dist_matrix = compute_distance_matrix(hospitals)
+
+    intel = compute_inventory_intelligence(hospitals, medicines, batches, consumption)
+    redist = generate_redistribution_plan(intel, batches, dist_matrix)
+
+    # Ambient-only HOSP-06 must never receive cold-chain medicines
+    cold_meds = set(medicines[medicines["cold_chain_required"] == 1]["medicine_id"])
+    if not redist.empty:
+        hosp6_trf = redist[redist["to_hospital_id"] == "HOSP-06"]
+        assert not any(m in cold_meds for m in hosp6_trf["medicine_id"])
+
+    # Issuing the exact recommended PO prevents double-ordering on recompute
+    proc_before = generate_procurement_plan(intel, redist)
+    top_po = proc_before.iloc[0]
+    create_procurement_order(
+        top_po["hospital_id"],
+        top_po["medicine_id"],
+        int(top_po["recommended_order_qty"]),
+        float(top_po["unit_cost_usd"]),
+        int(top_po["lead_time_days"]),
+        top_po["urgency"],
+        db_path=temp_db,
+    )
+    orders = fetch_table_df("procurement_orders", db_path=temp_db)
+    proc_after = generate_procurement_plan(intel, redist, orders)
+    dup = proc_after[
+        (proc_after["hospital_id"] == top_po["hospital_id"])
+        & (proc_after["medicine_id"] == top_po["medicine_id"])
+    ]
+    assert dup.empty
+
+
+def test_edge_cases_and_invalid_inputs(temp_db: Path) -> None:
+    import pandas as pd
+
+    # Empty dataset evaluation
+    ev_empty = evaluate_demand_forecasting(pd.DataFrame())
+    assert ev_empty["summary"]["series_evaluated"] == 0
+
+    # Invalid quantities & same-hospital transfer
+    with pytest.raises(ValueError):
+        add_inventory_batch("HOSP-01", "MED-01", 0, (date.today() + timedelta(days=30)).isoformat(), db_path=temp_db)
+    with pytest.raises(ValueError):
+        record_consumption("HOSP-01", "MED-01", -5, db_path=temp_db)
+    with pytest.raises(ValueError):
+        execute_redistribution_transfer("HOSP-01", "HOSP-01", "MED-01", "BCH-1", 5, 10.0, 2.0, 50.0, "test", db_path=temp_db)

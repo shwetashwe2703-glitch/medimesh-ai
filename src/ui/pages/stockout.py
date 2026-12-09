@@ -7,8 +7,15 @@ import streamlit as st
 
 from src.analytics import evaluate_demand_forecasting, forecast_medicine_demand_series
 from src.config import COLORS
+from src.database import get_db_revision
 from src.ui.components import apply_command_theme, render_kpi_card, render_page_header
 from src.ui.drawer import open_drawer
+
+
+@st.cache_data(show_spinner=False)
+def _cached_forecast_evaluation(db_rev: str, consumption_df, holdout_days: int = 14):
+    _ = db_rev
+    return evaluate_demand_forecasting(consumption_df, holdout_days=holdout_days)
 
 
 def render(intel_df, consumption_df) -> None:
@@ -151,6 +158,10 @@ def render(intel_df, consumption_df) -> None:
         apply_command_theme(fig, height=350)
         fig.update_layout(title=f"60-Day Consumption & 21-Day ML Forecast — {med_name} @ {hosp_name}")
         st.plotly_chart(fig, width="stretch")
+        st.caption(
+            f"Chart Summary: 60-day actual daily consumption for {med_name} at {hosp_name} with a 21-day "
+            f"Ridge regression trend forecast (ML ADC: {row['ml_forecast_adc']}/day, Trend: {row['trend_direction']})."
+        )
 
     st.info(
         f"**Transparent Calculation:** On-hand usable stock = **{row['usable_stock']} {row['unit']}** | "
@@ -162,7 +173,7 @@ def render(intel_df, consumption_df) -> None:
 
     st.markdown("---")
     st.subheader("ML Model Holdout Evaluation (Time-Based Backtest)")
-    eval_res = evaluate_demand_forecasting(consumption_df, holdout_days=14)
+    eval_res = _cached_forecast_evaluation(get_db_revision(), consumption_df, holdout_days=14)
     ev = eval_res["summary"]
     e1, e2, e3, e4 = st.columns(4)
     with e1:

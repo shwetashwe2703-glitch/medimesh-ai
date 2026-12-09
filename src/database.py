@@ -108,9 +108,39 @@ def init_db(db_path: Optional[Path] = None) -> None:
                 ON inventory_batches(hospital_id, medicine_id);
             CREATE INDEX IF NOT EXISTS idx_consumption_hosp_med_date
                 ON consumption_history(hospital_id, medicine_id, date);
+
+            CREATE TABLE IF NOT EXISTS db_metadata (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+            INSERT OR IGNORE INTO db_metadata (key, value) VALUES ('revision', '1');
             """
         )
         conn.commit()
+    finally:
+        conn.close()
+
+
+def _bump_revision(conn: sqlite3.Connection) -> None:
+    """Increment the global SQLite revision counter within an active transaction."""
+    conn.execute(
+        """
+        INSERT INTO db_metadata (key, value) VALUES ('revision', '1')
+        ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)
+        """
+    )
+
+
+def get_db_revision(db_path: Optional[Path] = None) -> str:
+    """Return a cross-session database revision key for cache invalidation."""
+    init_db(db_path)
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT value FROM db_metadata WHERE key = 'revision'"
+        ).fetchone()
+        rev = row["value"] if row else "1"
+        return f"{rev}:{date.today().isoformat()}"
     finally:
         conn.close()
 
@@ -195,6 +225,7 @@ def add_inventory_batch(
             """,
             (bid, hospital_id, medicine_id, int(quantity), expiry_date, today_str, supplier),
         )
+        _bump_revision(conn)
         conn.commit()
         return bid
     finally:
@@ -251,6 +282,7 @@ def record_consumption(
             """,
             (hospital_id, medicine_id, c_date, int(quantity)),
         )
+        _bump_revision(conn)
         conn.commit()
         return quantity
     finally:
@@ -342,6 +374,7 @@ def execute_redistribution_transfer(
                 datetime.now().isoformat(timespec="seconds"),
             ),
         )
+        _bump_revision(conn)
         conn.commit()
         return transfer_id
     finally:
@@ -388,6 +421,7 @@ def create_procurement_order(
                 datetime.now().isoformat(timespec="seconds"),
             ),
         )
+        _bump_revision(conn)
         conn.commit()
         return order_id
     finally:
@@ -443,6 +477,7 @@ def receive_procurement_order(
             "UPDATE procurement_orders SET status = 'RECEIVED' WHERE order_id = ?",
             (order_id,),
         )
+        _bump_revision(conn)
         conn.commit()
         return batch_id
     finally:

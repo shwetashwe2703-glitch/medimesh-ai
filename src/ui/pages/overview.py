@@ -61,8 +61,9 @@ def render(
         for idx, (_, row) in enumerate(crit_rows.iterrows()):
             with a_cols[idx]:
                 if st.button(
-                    f"🔴 {row['medicine_name'].split()[0]} @ {row['hospital_name'].split()[0]} ({row['days_of_stock']}d)",
+                    f"CRITICAL: {row['medicine_name'].split()[0]} @ {row['hospital_name'].split()[0]} ({row['days_of_stock']}d)",
                     key=f"ov_alert_{row['hospital_id']}_{row['medicine_id']}",
+                    help=f"Inspect stockout risk for {row['medicine_name']} at {row['hospital_name']} ({row['days_of_stock']} days left)",
                     width="stretch",
                 ):
                     open_drawer(
@@ -157,6 +158,10 @@ def render(
         apply_command_theme(fig_net, height=380)
         fig_net.update_layout(title="Regional Mesh Topology (Teal Dotted = Transfers)")
         st.plotly_chart(fig_net, width="stretch")
+        st.caption(
+            f"Chart Summary: Spatial network of {len(h_map)} hospitals; node size reflects bed capacity and "
+            f"teal dotted lines highlight the top {min(8, redist_cnt)} recommended stock transfers."
+        )
 
     with col_right:
         status_counts = (
@@ -184,6 +189,11 @@ def render(
         apply_command_theme(fig_bar, height=380)
         fig_bar.update_layout(showlegend=False, title="Hospital-Medicine Positions by Risk Tier")
         st.plotly_chart(fig_bar, width="stretch")
+        st.caption(
+            f"Chart Summary: {crit_cnt} CRITICAL, {warn_cnt} WARNING, "
+            f"{int((intel_df['stock_status'] == 'HEALTHY').sum())} HEALTHY, and "
+            f"{int((intel_df['stock_status'] == 'SURPLUS').sum())} SURPLUS hospital-medicine positions."
+        )
 
     st.subheader("Network Days-of-Stock Heatmap (Hospitals × Medicines)")
     pivot = intel_df.pivot(
@@ -210,3 +220,7 @@ def render(
     apply_command_theme(fig_heat, height=340)
     fig_heat.update_layout(xaxis_tickangle=-25, margin=dict(l=20, r=20, t=24, b=64))
     st.plotly_chart(fig_heat, width="stretch")
+    st.caption(
+        "Chart Summary: Days of stock remaining across every hospital (rows) and medicine (columns). "
+        "Coral indicates <5 days (critical), amber 5–10 days, green/teal >10 days."
+    )

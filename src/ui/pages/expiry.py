@@ -75,6 +75,7 @@ def render(expiry_df) -> None:
         apply_command_theme(fig, height=340)
         fig.update_layout(showlegend=False, title="Projected Wastage Value ($) by Expiry Tier", xaxis_title="Expiry Risk Tier", yaxis_title="Wastage Value ($)")
         st.plotly_chart(fig, width="stretch")
+        st.caption(f"Chart Summary: Breakdown of ${total_waste_val:,.0f} total projected wastage across expiry risk tiers.")
 
     with col2:
         hosp_waste = (
@@ -93,6 +94,7 @@ def render(expiry_df) -> None:
         apply_command_theme(fig2, height=340)
         fig2.update_layout(title="Projected Expiry Wastage ($) by Facility", xaxis_title="Wastage Value ($)", yaxis_title="")
         st.plotly_chart(fig2, width="stretch")
+        st.caption("Chart Summary: Horizontal comparison of projected expiry wastage value ($) by hospital.")
 
     st.subheader("Batch Expiry & Projected Wastage Ledger")
     st.caption("Transparent formula: `Projected Wastage = max(0, Batch Quantity - floor(Facility ADC × Days to Expiry))`")

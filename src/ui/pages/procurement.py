@@ -8,8 +8,8 @@ import plotly.express as px
 import streamlit as st
 
 from src.config import COLORS
-from src.database import create_procurement_order, receive_procurement_order
-from src.ui.components import apply_command_theme, render_kpi_card, render_page_header
+from src.database import receive_procurement_order
+from src.ui.components import apply_command_theme, handle_issue_po, render_kpi_card, render_page_header
 from src.ui.drawer import open_drawer
 
 
@@ -54,6 +54,10 @@ def render(proc_df, orders_df) -> None:
         apply_command_theme(fig, height=320)
         fig.update_layout(title="Top Procurement Spend ($) by Medicine & Urgency", xaxis_title="", yaxis_title="Estimated Cost ($)")
         st.plotly_chart(fig, width="stretch")
+        st.caption(
+            f"Chart Summary: Estimated purchase order spend (${total_budget:,.0f} total across {len(proc_df)} orders) "
+            f"broken down by medicine and urgency tier."
+        )
 
         st.subheader("Recommended Purchase Orders")
         st.download_button(
@@ -117,20 +121,8 @@ def render(proc_df, orders_df) -> None:
                 st.rerun()
         with b2:
             if st.button("📦 Approve & Issue Purchase Order", type="primary", width="stretch"):
-                try:
-                    with st.spinner("Issuing Purchase Order..."):
-                        po_id = create_procurement_order(
-                            hospital_id=sel_row["hospital_id"],
-                            medicine_id=sel_row["medicine_id"],
-                            quantity=int(sel_row["recommended_order_qty"]),
-                            unit_cost_usd=float(sel_row["unit_cost_usd"]),
-                            lead_time_days=int(sel_row["lead_time_days"]),
-                            urgency=sel_row["urgency"],
-                        )
-                    st.toast(f"Purchase Order {po_id} issued!", icon="📦")
+                if handle_issue_po(sel_row):
                     st.rerun()
-                except ValueError as exc:
-                    st.error(str(exc))
 
     st.markdown("---")
     st.subheader("Active Purchase Orders Ledger & Fulfillment")

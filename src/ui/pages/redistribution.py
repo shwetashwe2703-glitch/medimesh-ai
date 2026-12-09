@@ -6,9 +6,9 @@ import plotly.express as px
 import streamlit as st
 
 from src.config import COLORS
-from src.database import execute_redistribution_transfer
 from src.ui.components import (
     apply_command_theme,
+    handle_execute_transfer,
     render_decision_card,
     render_kpi_card,
     render_page_header,
@@ -55,6 +55,10 @@ def render(redist_df, transfer_logs_df) -> None:
         apply_command_theme(fig, height=320)
         fig.update_layout(title="Recommended Transfer Quantities by Medicine & Priority", xaxis_title="", yaxis_title="Units")
         st.plotly_chart(fig, width="stretch")
+        st.caption(
+            f"Chart Summary: {len(redist_df)} safe transfer proposals totaling {total_qty:,} units, "
+            f"grouped by medicine and urgency (URGENT vs RECOMMENDED)."
+        )
 
         st.subheader("Actionable Transfer Proposals (Inspect or Execute)")
         st.download_button(
@@ -93,23 +97,8 @@ def render(redist_df, transfer_logs_df) -> None:
                         )
                         st.rerun()
                     if st.button("⚡ Execute", key=f"exec_trf_{idx}_{row['batch_id']}", type="primary", width="stretch"):
-                        try:
-                            with st.spinner("Executing transfer..."):
-                                txn_id = execute_redistribution_transfer(
-                                    from_hospital_id=row["from_hospital_id"],
-                                    to_hospital_id=row["to_hospital_id"],
-                                    medicine_id=row["medicine_id"],
-                                    batch_id=row["batch_id"],
-                                    quantity=int(row["recommended_qty"]),
-                                    distance_km=float(row["distance_km"]),
-                                    transit_hours=float(row["transit_hours"]),
-                                    estimated_cost_usd=float(row["estimated_cost_usd"]),
-                                    rationale=row["rationale"],
-                                )
-                            st.toast(f"Transfer {txn_id} executed!", icon="✅")
+                        if handle_execute_transfer(row):
                             st.rerun()
-                        except ValueError as exc:
-                            st.error(str(exc))
 
     st.markdown("---")
     st.subheader("Executed Transfer Audit Log")

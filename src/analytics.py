@@ -245,11 +245,8 @@ def compute_inventory_intelligence(
         )
 
     df = pd.DataFrame(rows)
-    # Fix medicine_name column cleanly from medicines_df
-    med_map = medicines_df.set_index("medicine_id")["name"].to_dict()
-    hosp_map = hospitals_df.set_index("hospital_id")["name"].to_dict()
-    df["medicine_name"] = df["medicine_id"].map(med_map)
-    df["hospital_name"] = df["hospital_id"].map(hosp_map)
+    if df.empty:
+        return df
     return df.sort_values(["risk_score", "days_of_stock"], ascending=[False, True]).reset_index(drop=True)
 
 

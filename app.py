@@ -10,7 +10,7 @@ from src.analytics import (
     compute_inventory_intelligence,
 )
 from src.data_generator import seed_database
-from src.database import fetch_table_df
+from src.database import fetch_table_df, get_db_revision
 from src.optimizer import generate_procurement_plan, generate_redistribution_plan
 from src.ui.drawer import close_drawer, render_active_drawer
 from src.ui.pages import (
@@ -44,24 +44,40 @@ collapsed = bool(st.session_state["sidebar_collapsed"])
 inject_custom_css(sidebar_collapsed=collapsed)
 seed_database(force_reset=False)
 
-# Load live state from SQLite
-hospitals_df = fetch_table_df("hospitals")
-medicines_df = fetch_table_df("medicines")
-batches_df = fetch_table_df("inventory_batches")
-consumption_df = fetch_table_df("consumption_history")
-transfer_logs_df = fetch_table_df("transfer_logs")
-orders_df = fetch_table_df("procurement_orders")
 
-# Compute core intelligence (preserving all existing algorithms)
-distance_matrix = compute_distance_matrix(hospitals_df)
-intel_df = compute_inventory_intelligence(
-    hospitals_df, medicines_df, batches_df, consumption_df
-)
-expiry_df = compute_expiry_intelligence(
-    hospitals_df, medicines_df, batches_df, intel_df
-)
-redist_df = generate_redistribution_plan(intel_df, batches_df, distance_matrix)
-proc_df = generate_procurement_plan(intel_df, redist_df, orders_df)
+@st.cache_data(show_spinner=False)
+def _load_cached_network_state(db_rev: str):
+    """Load SQLite tables and compute network intelligence, keyed by SQLite revision."""
+    _ = db_rev  # Used as cache key across all sessions
+    hospitals = fetch_table_df("hospitals")
+    medicines = fetch_table_df("medicines")
+    batches = fetch_table_df("inventory_batches")
+    consumption = fetch_table_df("consumption_history")
+    transfers = fetch_table_df("transfer_logs")
+    orders = fetch_table_df("procurement_orders")
+
+    dist_mat = compute_distance_matrix(hospitals)
+    intel = compute_inventory_intelligence(hospitals, medicines, batches, consumption)
+    expiry_rep = compute_expiry_intelligence(hospitals, medicines, batches, intel)
+    redist = generate_redistribution_plan(intel, batches, dist_mat)
+    proc = generate_procurement_plan(intel, redist, orders)
+    return hospitals, medicines, batches, consumption, transfers, orders, dist_mat, intel, expiry_rep, redist, proc
+
+
+db_rev = get_db_revision()
+(
+    hospitals_df,
+    medicines_df,
+    batches_df,
+    consumption_df,
+    transfer_logs_df,
+    orders_df,
+    distance_matrix,
+    intel_df,
+    expiry_df,
+    redist_df,
+    proc_df,
+) = _load_cached_network_state(db_rev)
 
 MODULES = [
     ("Network Overview", "🌐", "Network topology, risk heatmap & global KPIs"),
@@ -191,6 +207,5 @@ render_active_drawer(
     expiry_df=expiry_df,
     redist_df=redist_df,
     proc_df=proc_df,
-    batches_df=batches_df,
     consumption_df=consumption_df,
 )

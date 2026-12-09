@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from typing import Any, Dict
 
 import plotly.graph_objects as go
@@ -9,8 +10,11 @@ import streamlit as st
 
 from src.analytics import forecast_medicine_demand_series
 from src.config import COLORS
-from src.database import create_procurement_order, execute_redistribution_transfer
-from src.ui.components import apply_command_theme
+from src.ui.components import (
+    apply_command_theme,
+    handle_execute_transfer,
+    handle_issue_po,
+)
 
 
 def open_drawer(kind: str, payload: Dict[str, Any]) -> None:
@@ -25,22 +29,33 @@ def close_drawer() -> None:
 
 def _kv_grid(items: list[tuple[str, str]]) -> None:
     cards = "".join(
-        f'<div class="drawer-kv"><div class="drawer-kv-label">{k}</div>'
-        f'<div class="drawer-kv-val">{v}</div></div>'
+        f'<div class="drawer-kv"><div class="drawer-kv-label">{html.escape(str(k))}</div>'
+        f'<div class="drawer-kv-val">{html.escape(str(v))}</div></div>'
         for k, v in items
     )
     st.markdown(f'<div class="drawer-kv-grid">{cards}</div>', unsafe_allow_html=True)
 
 
 def _drawer_header(title: str, subtitle: str, badge: str, badge_tone: str = "healthy") -> None:
+    safe_title = html.escape(title)
+    safe_sub = html.escape(subtitle)
+    safe_badge = html.escape(badge)
     st.markdown(
         f"""
-        <div class="drawer-header-box">
-            <span class="badge badge-{badge_tone}">{badge}</span>
-            <h3 style="margin:8px 0 4px 0; color:#F1F5F9; font-size:1.25rem;">{title}</h3>
-            <div style="color:#94A3B8; font-size:0.84rem;">{subtitle}</div>
-        </div>
+        <header class="drawer-header-box" role="region" aria-label="{safe_title}">
+            <span class="badge badge-{badge_tone}">{safe_badge}</span>
+            <h2 style="margin:8px 0 4px 0; color:#F1F5F9; font-size:1.25rem;">{safe_title}</h2>
+            <div style="color:#CBD5E1; font-size:0.84rem;">{safe_sub}</div>
+        </header>
         """,
+        unsafe_allow_html=True,
+    )
+
+
+def _math_box(formula: str) -> None:
+    safe_formula = html.escape(formula)
+    st.markdown(
+        f'<div class="math-box"><span aria-hidden="true">∑ </span>{safe_formula}</div>',
         unsafe_allow_html=True,
     )
 
@@ -52,7 +67,6 @@ def render_active_drawer(
     expiry_df,
     redist_df,
     proc_df,
-    batches_df,
     consumption_df,
 ) -> None:
     """Render the active right-side slide-over drawer if one is open."""
@@ -66,19 +80,22 @@ def render_active_drawer(
     # Click-outside backdrop button
     with st.container():
         st.markdown('<div class="drawer-backdrop-anchor"></div>', unsafe_allow_html=True)
-        if st.button("Close Backdrop", key="drawer_backdrop_close_btn"):
+        if st.button("Close Backdrop", key="drawer_backdrop_close_btn", help="Click outside to close panel"):
             close_drawer()
             st.rerun()
 
     # Slide-over panel
     with st.container():
-        st.markdown('<div class="drawer-panel-anchor"></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="drawer-panel-anchor" role="dialog" aria-modal="true" aria-label="MediMesh Contextual Inspector"></div>',
+            unsafe_allow_html=True,
+        )
 
         top_l, top_r = st.columns([3.5, 1.3])
         with top_l:
             st.caption("MEDIMESH CONTEXTUAL INSPECTOR")
         with top_r:
-            if st.button("✕ Close", key="drawer_close_btn", width="stretch"):
+            if st.button("✕ Close", key="drawer_close_btn", help="Close contextual inspector", width="stretch"):
                 close_drawer()
                 st.rerun()
 
@@ -87,7 +104,7 @@ def render_active_drawer(
         elif kind == "medicine_detail":
             _render_medicine_drawer(payload, medicines_df, intel_df)
         elif kind == "hospital_inventory":
-            _render_hospital_drawer(payload, hospitals_df, intel_df, batches_df)
+            _render_hospital_drawer(payload, hospitals_df, intel_df)
         elif kind == "expiry_alert":
             _render_expiry_drawer(payload, expiry_df)
         elif kind == "redistribution_proposal":
@@ -131,10 +148,9 @@ def _render_stockout_drawer(payload: dict, intel_df, consumption_df) -> None:
     else:
         st.info("Recommended Action: Schedule replenishment before crossing reorder point.")
 
-    st.markdown(
-        f'<div class="math-box">∑ {r["usable_stock"]} {r["unit"]} ÷ {r["ml_forecast_adc"]}/day '
-        f'= {r["days_of_stock"]} days (Trend: {r["trend_direction"]})</div>',
-        unsafe_allow_html=True,
+    _math_box(
+        f"{r['usable_stock']} {r['unit']} ÷ {r['ml_forecast_adc']}/day "
+        f"= {r['days_of_stock']} days (Trend: {r['trend_direction']})"
     )
 
     series = forecast_medicine_demand_series(consumption_df, h_id, m_id, horizon_days=14)
@@ -176,7 +192,7 @@ def _render_medicine_drawer(payload: dict, medicines_df, intel_df) -> None:
             ("Network Demand", f"{total_adc}/day"),
             ("Unit Cost", f"${m['unit_cost_usd']:.2f}"),
             ("Lead Time", f"{m['lead_time_days']} days"),
-            ("Cold Chain", "Required ❄️" if m["cold_chain_required"] else "Ambient"),
+            ("Cold Chain", "Required" if m["cold_chain_required"] else "Ambient"),
             ("Facilities Stocked", f"{len(net)} hospitals"),
         ]
     )
@@ -190,7 +206,7 @@ def _render_medicine_drawer(payload: dict, medicines_df, intel_df) -> None:
     )
 
 
-def _render_hospital_drawer(payload: dict, hospitals_df, intel_df, batches_df) -> None:
+def _render_hospital_drawer(payload: dict, hospitals_df, intel_df) -> None:
     h_id = payload.get("hospital_id")
     h_sub = hospitals_df[hospitals_df["hospital_id"] == h_id]
     if h_sub.empty:
@@ -250,9 +266,9 @@ def _render_expiry_drawer(payload: dict, expiry_df) -> None:
             ("Total Batch Value", f"${r['batch_value_usd']:,.2f}"),
         ]
     )
-    st.markdown(
-        f'<div class="math-box">∑ Projected Waste = max(0, {r["quantity"]} - floor({r["facility_adc"]}/d × {max(0, r["days_to_expiry"])}d)) = {r["projected_wastage_units"]} {r["unit"]}</div>',
-        unsafe_allow_html=True,
+    _math_box(
+        f"Projected Waste = max(0, {r['quantity']} - floor({r['facility_adc']}/d × {max(0, r['days_to_expiry'])}d)) "
+        f"= {r['projected_wastage_units']} {r['unit']}"
     )
     st.info(
         "Recommended Action: Enforce strict FEFO dispensing immediately and evaluate "
@@ -288,30 +304,14 @@ def _render_redistribution_drawer(payload: dict, redist_df) -> None:
         ]
     )
     st.write(r["rationale"])
-    st.markdown(
-        "<div class='math-box'>∑ Safety Constraint Verified: Donor remains ≥ 14d buffer (7d safety + 7d cushion) "
-        "and batch arrives with ≥ 7d usable shelf life.</div>",
-        unsafe_allow_html=True,
+    _math_box(
+        "Safety Constraint Verified: Donor remains >= 14d buffer (7d safety + 7d cushion) "
+        "and batch arrives with >= 7d usable shelf life."
     )
     if st.button("✅ Approve & Execute Transfer", type="primary", key="drawer_exec_trf", width="stretch"):
-        try:
-            with st.spinner("Executing atomic FEFO transfer..."):
-                txn_id = execute_redistribution_transfer(
-                    from_hospital_id=r["from_hospital_id"],
-                    to_hospital_id=r["to_hospital_id"],
-                    medicine_id=r["medicine_id"],
-                    batch_id=r["batch_id"],
-                    quantity=int(r["recommended_qty"]),
-                    distance_km=float(r["distance_km"]),
-                    transit_hours=float(r["transit_hours"]),
-                    estimated_cost_usd=float(r["estimated_cost_usd"]),
-                    rationale=r["rationale"],
-                )
-            st.toast(f"Transfer {txn_id} executed!", icon="✅")
+        if handle_execute_transfer(r):
             close_drawer()
             st.rerun()
-        except ValueError as exc:
-            st.error(str(exc))
 
 
 def _render_procurement_drawer(payload: dict, proc_df) -> None:
@@ -339,23 +339,11 @@ def _render_procurement_drawer(payload: dict, proc_df) -> None:
             ("Supplier Lead Time", f"{r['lead_time_days']} days"),
         ]
     )
-    st.markdown(f'<div class="math-box">∑ {r["calculation_formula"]}</div>', unsafe_allow_html=True)
+    _math_box(r["calculation_formula"])
     if st.button("📦 Approve & Issue Purchase Order", type="primary", key="drawer_issue_po", width="stretch"):
-        try:
-            with st.spinner("Issuing Purchase Order..."):
-                po_id = create_procurement_order(
-                    hospital_id=r["hospital_id"],
-                    medicine_id=r["medicine_id"],
-                    quantity=int(r["recommended_order_qty"]),
-                    unit_cost_usd=float(r["unit_cost_usd"]),
-                    lead_time_days=int(r["lead_time_days"]),
-                    urgency=r["urgency"],
-                )
-            st.toast(f"Purchase Order {po_id} issued!", icon="📦")
+        if handle_issue_po(r):
             close_drawer()
             st.rerun()
-        except ValueError as exc:
-            st.error(str(exc))
 
 
 def _render_ai_decision_drawer(payload: dict) -> None:
@@ -368,4 +356,4 @@ def _render_ai_decision_drawer(payload: dict) -> None:
         tone,
     )
     st.markdown(payload.get("summary", ""))
-    st.markdown(f'<div class="math-box">∑ {payload.get("math", "")}</div>', unsafe_allow_html=True)
+    _math_box(payload.get("math", ""))

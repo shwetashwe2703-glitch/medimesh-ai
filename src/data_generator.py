@@ -8,7 +8,7 @@ from typing import Optional
 
 import numpy as np
 
-from src.database import clear_all_tables, get_connection, init_db, is_db_populated
+from src.database import _bump_revision, clear_all_tables, get_connection, init_db, is_db_populated
 
 HOSPITALS = [
     ("HOSP-01", "Metro Apex Trauma Center", "Central Metro", "Metro Core", "Level 1 Trauma Hub", 650, 37.7749, -122.4194, 1),
@@ -227,6 +227,7 @@ def seed_database(force_reset: bool = False, db_path: Optional[Path] = None) -> 
             """,
             batch_rows,
         )
+        _bump_revision(conn)
         conn.commit()
     finally:
         conn.close()
