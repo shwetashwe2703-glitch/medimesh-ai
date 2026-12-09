@@ -2,7 +2,7 @@
 
 **MEDIMESH AI** is a futuristic healthcare command centre that connects multi-hospital networks to prevent critical medicine shortages, eliminate expiry wastage, and orchestrate safe, transparent inter-hospital stock redistribution.
 
----
+ Live Demo: https://medimesh-ai-af2psxmpsngvjk iagrb35h.streamlit.app
 
 ## Core Modules
 
